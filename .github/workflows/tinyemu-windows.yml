@@ -1,0 +1,118 @@
+name: TinyEmu Windows
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tinyemu-windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Privacy source policy
+        run: python3 tests/privacy.py
+      - name: Install build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq clang lld openjdk-17-jdk-headless e2fsprogs zip unzip
+          rustup target add x86_64-pc-windows-gnu
+          pip install --quiet --require-hashes -r tools/dev/zig.txt
+      - name: Test offline native networking
+        run: cargo test --locked --profile quick -p tinydroid --bin tinydroid privacy_offline
+      - name: Build Windows resources from source
+        working-directory: host/win
+        run: python3 -m ziglang rc /:auto-includes none /:output-format coff /:target x64 tinydroid.rc tinydroid.o
+      - name: Prepare Android image
+        run: bash tools/dev/setup.sh -y
+      - name: Compile Java and Windows EXE from source
+        run: |
+          bash tools/dev/java.sh
+          mkdir -p out
+          V=v$(sed -n 's/^version = "\(.*\)"/\1/p' host/Cargo.toml | head -1)
+          bash tools/dist-win.sh image "$PWD/out/TinyEmu-$V.zip"
+          cp LICENSE out/LICENSE.txt
+          cp NOTICE out/NOTICE.txt
+          python3 tests/privacy.py --zip "out/TinyEmu-$V.zip"
+          (cd out; sha256sum * > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: TinyEmu-Windows-candidate
+          path: out/*
+          if-no-files-found: error
+  test-windows:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: TinyEmu-Windows-candidate
+          path: out
+      - name: Validate all SHA-256 hashes
+        shell: pwsh
+        run: |
+          Get-Content out/SHA256SUMS | ForEach-Object {
+            if ($_ -notmatch '^([a-f0-9]{64})  (.+)$') { throw "Invalid manifest line" }
+            $want=$Matches[1]; $f=$Matches[2]
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath "out/$f").Hash -ne $want) { throw "Hash mismatch: $f" }
+          }
+      - name: Extract and scan the compiled program
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem out/TinyEmu-v*.zip | Where-Object Name -NotLike '*-check.zip'
+          if (@($zip).Count -ne 1) { throw "Expected exactly one Windows ZIP" }
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath test
+          $exe = Get-ChildItem test/TinyEmu-windows/TinyEmu-v*.exe
+          $d=(Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe","$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          if ($d) {
+            & $d -Scan -ScanType 3 -File $zip.FullName
+            if ($LASTEXITCODE -ne 0) { throw "Defender scan returned $LASTEXITCODE; do not bypass the warning" }
+            & $d -Scan -ScanType 3 -File $exe.FullName
+            if ($LASTEXITCODE -ne 0) { throw "Defender scan returned $LASTEXITCODE; do not bypass the warning" }
+          } else { Write-Warning "Defender CLI unavailable on this runner; no antivirus verdict" }
+      - name: Windows startup, network and ADB defaults
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem test/TinyEmu-windows/TinyEmu-v*.exe
+          $storage = Join-Path $env:RUNNER_TEMP 'TinyEmu-privacy-startup'
+          $proc = Start-Process -FilePath $exe.FullName -ArgumentList "--data",('"' + $storage + '"') -PassThru
+          try {
+            Start-Sleep -Seconds 12
+            if ($proc.HasExited) { throw "TinyEmu exited on startup" }
+            if (Get-NetTCPConnection -LocalPort 5555 -State Listen -ErrorAction SilentlyContinue | Where-Object OwningProcess -eq $proc.Id) { throw "ADB enabled by default" }
+            if (Test-Path "$storage/data/system/tally") { throw "Unexpected telemetry queue" }
+            if (Test-Path "$storage/data/system/prefs") {
+              if (Select-String -Path "$storage/data/system/prefs" -Pattern '^stats(?:=|-sent=|-told=)' -Quiet) { throw "Unexpected telemetry preferences" }
+            }
+          } finally {
+            if (!$proc.HasExited) { $null=$proc.CloseMainWindow(); if (!$proc.WaitForExit(10000)) { $proc.Kill(); $proc.WaitForExit() } }
+          }
+      - name: Upstream functional test suite
+        shell: pwsh
+        run: |
+          $check = Get-ChildItem out/TinyEmu-v*-check.zip
+          Expand-Archive -LiteralPath $check.FullName -DestinationPath test/TinyEmu-windows -Force
+          $exe = Get-ChildItem test/TinyEmu-windows/TinyEmu-v*.exe
+          $p = Start-Process -PassThru -FilePath $exe.FullName -ArgumentList '--check'
+          $null=$p.Handle
+          if (!$p.WaitForExit(600000)) { $p.Kill(); $p.WaitForExit(); throw "Functional test timed out" }
+          Get-Content test/TinyEmu-windows/storage/check.txt -Encoding UTF8 -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "Functional test exit code: $($p.ExitCode)" }
+      - name: Save tested package (no permission-heavy check APK)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory tested
+          Get-ChildItem out -File | Where-Object { $_.Name -notlike '*-check.zip' -and $_.Name -ne 'SHA256SUMS' } | Copy-Item -Destination tested
+          Get-ChildItem tested -File | ForEach-Object { "$((Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLower())  $($_.Name)" } | Set-Content -Encoding ascii tested/SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: TinyEmu-Windows-tested
+          path: tested/*
+          if-no-files-found: error
