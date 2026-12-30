@@ -53,9 +53,19 @@ class PrivacyPolicy(unittest.TestCase):
                 self.assertNotIn(flag, text, path)
             self.assertNotIn('password_manager_leak_detection', text, path)
 
-    def test_no_implicit_publish(self):
+    def test_release_scope_and_license(self):
         for path in (ROOT / ".github/workflows").glob("*.yml"):
             self.assertNotIn("secrets.", path.read_text(), str(path))
+        workflow = read(".github/workflows/tinyemu-windows.yml")
+        self.assertEqual(workflow.count("contents: write"), 1)
+        self.assertIn("needs: test-windows", workflow)
+        self.assertIn("name: TinyEmu-Windows-tested", workflow)
+        self.assertIn("sha256sum --check SHA256SUMS", workflow)
+        installer = read("installer/TinyEmu.iss")
+        self.assertIn("PrivilegesRequired=lowest", installer)
+        self.assertIn("ArchitecturesAllowed=x64os", installer)
+        self.assertNotIn("[UninstallDelete]", installer)
+        self.assertNotIn("[Code]", installer)
         self.assertTrue((ROOT / "LICENSE").is_file())
         self.assertTrue((ROOT / "NOTICE").is_file())
         self.assertIn("Required Notice: Copyright The Tinydroid Authors", read("LICENSE"))

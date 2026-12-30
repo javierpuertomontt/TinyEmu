@@ -20,9 +20,12 @@ Consulta [privacidad](docs/privacy.md), [seguridad](SECURITY.md) y [guía origin
 
 ## Windows 11
 
-En [Actions](https://github.com/javierpuertomontt/TinyEmu/actions), busca la ejecución **TinyEmu Windows**. Descarga el artefacto Windows únicamente si las comprobaciones de esa ejecución concluyeron correctamente. El ZIP contiene el ejecutable y su imagen Android; extrae toda la carpeta en una ubicación nueva, sin reutilizar el almacenamiento de Tinydroid.
+Descarga la última versión publicada en [Releases](https://github.com/javierpuertomontt/TinyEmu/releases/latest). Cada versión se publica solo después de superar las comprobaciones de compilación, ejecución, instalación y conservación de datos en CI.
 
-Abre `TinyEmu-v0.11.5.exe` y arrastra una APK que conozcas.
+- **Instalador `TinyEmu-v0.11.5-Setup-Windows-x64.exe`**: instalación completa para Windows x64, sin permisos de administrador ni descargas adicionales durante la instalación. La ubicación predeterminada es `%LOCALAPPDATA%\Programs\TinyEmu`. Crea un acceso directo en Inicio, con opción de Escritorio. Para actualizar, ejecuta el nuevo instalador sobre la misma carpeta; conserva las aplicaciones y configuraciones. El desinstalador no elimina los datos creados por el usuario.
+- **Portable `TinyEmu-v0.11.5.zip`**: contiene el ejecutable y su imagen Android. Extrae toda la carpeta en una ubicación nueva, sin reutilizar el almacenamiento de Tinydroid.
+
+Abre TinyEmu y arrastra una APK que conozcas. La instalación no necesita la aplicación de Tinydroid original. Puedes consultar la compilación y las comprobaciones en [Actions](https://github.com/javierpuertomontt/TinyEmu/actions).
 
 - Doble clic: con Internet, sin ADB.
 - Botón de red, debajo de la pantalla: activar o desactivar Internet durante la sesión. Las apps con WebView necesitan que esté activado.
@@ -34,11 +37,11 @@ Abre `TinyEmu-v0.11.5.exe` y arrastra una APK que conozcas.
 .\TinyEmu-v0.11.5.exe --adb
 ```
 
-Puedes comprobar el SHA-256 del ZIP utilizando `Get-FileHash -Algorithm SHA256` y comparándolo con el archivo `SHA256SUMS` del artefacto. No se proporciona una firma Authenticode; no ignores alertas de Defender. Una coincidencia de hash solo verifica la integridad respecto del artefacto, no certifica que sea seguro.
+Puedes comprobar el SHA-256 del ZIP utilizando `Get-FileHash -Algorithm SHA256` y comparándolo con el archivo `SHA256SUMS` de la versión publicada. No se proporciona una firma Authenticode; no ignores alertas de Defender. Una coincidencia de hash solo verifica la integridad respecto del artefacto, no certifica que sea seguro.
 
 ## Compilación
 
-La compilación Windows se hace desde el código fuente usando el flujo de GitHub Actions, con dependencias bloqueadas por `Cargo.lock`, los hashes del instalador de Zig y las acciones fijadas a revisiones específicas. El flujo no inyecta claves de estadísticas ni utiliza credenciales de publicación.
+La compilación Windows se hace desde el código fuente usando el flujo de GitHub Actions, con dependencias bloqueadas por `Cargo.lock`, los hashes del instalador de Zig y las acciones fijadas a revisiones específicas. El flujo no inyecta claves de estadísticas. Solo el trabajo final de publicación, tras todas las pruebas, usa el token temporal de GitHub con permiso de escritura en el repositorio para crear la Release. El resto de los trabajos tienen permisos de lectura.
 
 Para ejecutar Linux, construir desde fuente o entender la arquitectura original, consulta [docs/building.md](docs/building.md) y [docs/architecture.md](docs/architecture.md). Los nombres internos `tinydroid` se conservan por compatibilidad con el motor e imagen Android.
 

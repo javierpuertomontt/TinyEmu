@@ -48,9 +48,12 @@ jobs:
           if-no-files-found: error
   test-windows:
     needs: build
-    runs-on: windows-latest
-    timeout-minutes: 25
+    runs-on: windows-2025
+    timeout-minutes: 40
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: TinyEmu-Windows-candidate
@@ -110,9 +113,101 @@ jobs:
         run: |
           New-Item -ItemType Directory tested
           Get-ChildItem out -File | Where-Object { $_.Name -notlike '*-check.zip' -and $_.Name -ne 'SHA256SUMS' } | Copy-Item -Destination tested
+      - name: Compile per-user Windows x64 installer
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem tested/TinyEmu-v*.zip
+          if (@($zip).Count -ne 1) { throw "Expected one portable ZIP" }
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath install-payload
+          $payload = (Resolve-Path install-payload/TinyEmu-windows).Path
+          if ($zip.BaseName -notmatch '^TinyEmu-v([0-9]+\.[0-9]+\.[0-9]+)$') { throw "Invalid package version" }
+          $version = $Matches[1]
+          $compiler = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+          if (!$compiler) { $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          if (!(Test-Path -LiteralPath $compiler)) { throw "Inno Setup compiler not installed on runner" }
+          & $compiler /Qp "/DPayloadDir=$payload" "/DAppVersion=$version" "/O$((Resolve-Path tested).Path)" installer/TinyEmu.iss
+          if ($LASTEXITCODE -ne 0) { throw "Installer compilation failed: $LASTEXITCODE" }
+      - name: Test installer payload, startup, update and uninstall
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem tested/TinyEmu-*-Setup-Windows-x64.exe
+          if (@($setup).Count -ne 1) { throw "Expected one installer" }
+          $d=(Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe","$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          if ($d) {
+            & $d -Scan -ScanType 3 -File $setup.FullName
+            if ($LASTEXITCODE -ne 0) { throw "Defender installer scan returned $LASTEXITCODE" }
+          } else { Write-Warning "Defender CLI unavailable; no antivirus verdict for installer" }
+          $target = Join-Path $env:RUNNER_TEMP "TinyEmu installer test"
+          $installArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', ('/DIR="' + $target + '"'))
+          function Install-TinyEmu {
+            $p = Start-Process -FilePath $setup.FullName -ArgumentList $installArgs -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Installer exit code: $($p.ExitCode)" }
+          }
+          Install-TinyEmu
+          $payload = (Resolve-Path install-payload/TinyEmu-windows).Path
+          Get-ChildItem $payload -Recurse -File | ForEach-Object {
+            $relative = [IO.Path]::GetRelativePath($payload, $_.FullName)
+            $installed = Join-Path $target $relative
+            if (!(Test-Path -LiteralPath $installed) -or ((Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)) { throw "Installed payload mismatch: $relative" }
+          }
+          $exe = Get-ChildItem "$target/TinyEmu-v*.exe"
+          $proc = Start-Process -FilePath $exe.FullName -WorkingDirectory $target -PassThru
+          try {
+            Start-Sleep -Seconds 12
+            if ($proc.HasExited) { throw "Installed TinyEmu exited on startup" }
+          } finally {
+            if (!$proc.HasExited) { $null=$proc.CloseMainWindow(); if (!$proc.WaitForExit(10000)) { $proc.Kill(); $proc.WaitForExit() } }
+          }
+          # Simulated user data must survive upgrades and uninstall.
+          $data = Join-Path $target 'storage'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          $marker = Join-Path $data 'installer-preserve-test.txt'
+          Set-Content -LiteralPath $marker -Value 'preserve user data'
+          Install-TinyEmu
+          if (!(Test-Path -LiteralPath $marker)) { throw "Upgrade removed user data" }
+          $uninstaller = Get-ChildItem "$target/unins*.exe" | Select-Object -First 1
+          $p = Start-Process -FilePath $uninstaller.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or (Test-Path -LiteralPath $exe.FullName) -or !(Test-Path -LiteralPath $marker)) { throw "Uninstaller validation failed" }
           Get-ChildItem tested -File | ForEach-Object { "$((Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLower())  $($_.Name)" } | Set-Content -Encoding ascii tested/SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: TinyEmu-Windows-tested
           path: tested/*
           if-no-files-found: error
+  publish:
+    name: Publish verified Windows packages
+    needs: test-windows
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: TinyEmu-Windows-tested
+          path: tested
+      - name: Verify hashes and create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.sha }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          (cd tested && sha256sum --check SHA256SUMS)
+          shopt -s nullglob
+          setup=(tested/TinyEmu-*-Setup-Windows-x64.exe)
+          portable=(tested/TinyEmu-v*.zip)
+          test "${#setup[@]}" -eq 1
+          test "${#portable[@]}" -eq 1
+          version=$(basename "${portable[0]}" .zip)
+          tag="${version#TinyEmu-}-tinyemu.$BUILD_NUMBER"
+          printf '%s\n' '## Windows 11 (x64)' \
+            '- **Setup EXE:** instalación completa por usuario, sin permisos de administrador ni descargas durante la instalación.' \
+            '- **ZIP:** versión portable; extraer toda la carpeta antes de abrir el EXE.' \
+            '- Internet habilitado por defecto; ADB deshabilitado y telemetría original eliminada.' \
+            '- Ejecutables sin firma digital; no desactivar el antivirus. Uso no comercial; consultar LICENSE y NOTICE.' \
+            '- La instalación, ejecución y conservación de datos se comprueban en CI antes de publicar.' > release-notes.md
+          # Upload to a draft, then make the release visible only after assets are present.
+          gh release create "$tag" tested/* --target "$HEAD_SHA" --title "TinyEmu ${version#TinyEmu-} · Windows x64 (build $BUILD_NUMBER)" --notes-file release-notes.md --draft
+          gh release edit "$tag" --draft=false --latest

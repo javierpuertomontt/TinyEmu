@@ -24,7 +24,7 @@ Most settings are in the app Settings on the home screen of the device. They are
 
 You need 64-bit Windows 10 (1803) or newer.
 
-Unpack the TinyEmu Windows ZIP into a new folder and start `TinyEmu-v<version>.exe`. The executable is unsigned. Verify the published SHA-256 manifest, keep antivirus enabled, and do not bypass a detection. Unknown publisher warnings alone are not a malware verdict.
+Download the tested Windows x64 installer or complete portable ZIP from [Releases](https://github.com/javierpuertomontt/TinyEmu/releases/latest). The setup EXE includes the Android image, installs per user without administrator rights, and preserves local app data on reinstall and uninstall. Alternatively unpack the TinyEmu Windows ZIP into a new folder and start `TinyEmu-v<version>.exe`. The executable is unsigned. Verify the published SHA-256 manifest, keep antivirus enabled, and do not bypass a detection. Unknown publisher warnings alone are not a malware verdict.
 
 ### Privacy settings
 
@@ -32,7 +32,7 @@ Network starts on at each new launch. The Windows toolbar can turn it off for th
 
 Drag an `.apk`, `.xapk`, `.apks`, `.apkm` or a `.zip` with APKs into the window to install it. Other files go to the Download folder of the device. A button below the screen toggles network access during the session.
 
-Everything lies in the folder of the program. `image` is Android, `storage` has the apps, their data and the log `tinydroid.log`. If that folder cannot be written to, the data goes to `%LOCALAPPDATA%\TinyEmu`. To update, put the new program into the old folder and start it. To uninstall, delete the folder.
+Everything lies in the folder of the program. `image` is Android, `storage` has the apps, their data and the log `tinydroid.log`. If that folder cannot be written to, the data goes to `%LOCALAPPDATA%\TinyEmu`. For installed copies, run the new installer to update or use Windows Settings to uninstall. User-generated storage is preserved. For portable copies, extract the new package into the existing TinyEmu folder to update, preserving storage; delete the folder if you want to remove the portable copy and its data.
 
 ## Linux
 
