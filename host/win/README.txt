@@ -5,8 +5,9 @@ Source: https://github.com/javierpuertomontt/TinyEmu
 Extract the whole ZIP to a new folder, and run tinydroid.exe.
 Drag your trusted Android APK to the window.
 
-App network and ADB are disabled on a new launch. The network button asks
-for explicit consent, or start with --net. --offline locks network off.
+App network is enabled on a new launch; ADB is disabled. The network button
+can turn it off for the session. --no-net starts with network off; --offline
+locks network off.
 For development only, --adb enables the unauthenticated local ADB port.
 The original telemetry sender has been removed. Browser engines and APKs
 may communicate with their own servers when network is enabled.

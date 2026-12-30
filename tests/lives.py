@@ -22,7 +22,7 @@ def app(k, apk):
             s += [f'roam 10 {n} {p} mute', f'app {p}', 'wait 1500', f'shot {q}a.png', 'key 3', 'wait 1200', f'app {p}', 'wait 3000', f'shot {q}b.png', 'rotate 1', 'wait 1200', f'shot {q}t.png', 'rotate 0', 'wait 1200', f'shot {q}c.png']
             pics.append((f'{life}.{c}', q))
         s += [f'roam 200 {n + 5} {p} mute'] if life < LIVES else ['wait 500', 'mem end']
-        log = f'{d}/{life}.log'; a = [BIN, apk, '--sys', SYS, '--data', f'{d}/data', '--no-adb', '--locale', 'id-ID', '--log', '4', *(['--net'] if E.get('NET') else []), *(['--budget', press['BUDGET']] if 'BUDGET' in press else []), '--script', '; '.join(s)]
+        log = f'{d}/{life}.log'; a = [BIN, apk, '--sys', SYS, '--data', f'{d}/data', '--no-adb', '--locale', 'id-ID', '--log', '4', *(['--net'] if E.get('NET') else ['--no-net']), *(['--budget', press['BUDGET']] if 'BUDGET' in press else []), '--script', '; '.join(s)]
         q = subprocess.Popen(a, stdout=open(log, 'wb'), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=E | {k: v for k, v in press.items() if k != 'BUDGET'}); t = time.time()
         # the last life ends by itself; the others in the middle of the long random use
         while q.poll() is None and time.time() - t < 120:

@@ -8,7 +8,7 @@ The local `storage` directory contains APKs, app data, caches, Android settings 
 
 ## Network and external software
 
-Network is off by default on both Windows and Linux. On Windows, the toolbar network button asks for explicit session consent; closing the program resets the setting. `--net` is an explicit opt-in. `--offline` overrides `--net` and locks off device network for the session. When disabled, the host rejects embedded-browser commands and app requests to launch an external browser. Thus embedded HTML/WebViews require network opt-in even if they present local content. This is a product-level policy, not an OS firewall or a guarantee against exploitation.
+Network is on by default in the desktop executable on both Windows and Linux. The Windows toolbar can disable it for the current session and asks for confirmation before re-enabling. A fresh launch resets the setting to on. `--no-net` starts with network off but permits re-enabling; `--net` explicitly enables it. `--offline` overrides `--net` and locks off device network for the session. When disabled, the host rejects embedded-browser commands and app requests to launch an external browser. Thus embedded HTML/WebViews require network to be enabled even if they present local content. This is a product-level policy, not an OS firewall or a guarantee against exploitation.
 
 When enabled, installed APKs can make connections to the internet and local network, including some services on the host. The Chrome/Chromium or WebView2 engine may use its own connections and diagnostics. The fork does not log in to or control those third-party services' privacy policies.
 

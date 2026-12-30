@@ -28,9 +28,9 @@ Unpack the TinyEmu Windows ZIP into a new folder and start `TinyEmu-v<version>.e
 
 ### Privacy settings
 
-The Windows toolbar network button allows explicit network consent for the current session. It starts off after every new launch. `--offline` locks it off; `--net` opts in at launch. ADB is disabled unless `--adb` is supplied. See [privacy.md](privacy.md).
+Network starts on at each new launch. The Windows toolbar can turn it off for the current session and asks for confirmation before re-enabling. `--no-net` starts off; `--offline` locks it off; `--net` explicitly enables it. ADB is disabled unless `--adb` is supplied. See [privacy.md](privacy.md).
 
-Drag an `.apk`, `.xapk`, `.apks`, `.apkm` or a `.zip` with APKs into the window to install it. Other files go to the Download folder of the device. A button below the screen asks for consent before enabling the network for apps until TinyEmu closes.
+Drag an `.apk`, `.xapk`, `.apks`, `.apkm` or a `.zip` with APKs into the window to install it. Other files go to the Download folder of the device. A button below the screen toggles network access during the session.
 
 Everything lies in the folder of the program. `image` is Android, `storage` has the apps, their data and the log `tinydroid.log`. If that folder cannot be written to, the data goes to `%LOCALAPPDATA%\TinyEmu`. To update, put the new program into the old folder and start it. To uninstall, delete the folder.
 
@@ -41,14 +41,14 @@ You need x86-64 and glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36). A 
 There is no window on Linux. The screen is a page that only this computer can open:
 
     ./tinydroid --serve 8080                          # the screen is at http://localhost:8080
-    ./tinydroid --serve 8080 --net                    # apps may use the network
+    ./tinydroid --serve 8080 --no-net                 # apps have no network
     ./tinydroid --serve 8080 --net --adb              # and adb can connect
     ./tinydroid --serve 8080 --app app.apk            # install an APK for this run only
     ./tinydroid --serve 8080 --share ~/Documents      # apps see that folder as /sdcard/Computer
 
 Files that you drop on the page go to the Download folder of the device, APKs are installed. What you copy into `storage/data/app` is installed as well. `storage` is made next to the program, or at the top of the source tree if the program was started from `target`.
 
-Apps have no network unless you say `--net`.
+Apps have network by default. Use `--no-net` or `--offline` to disable it.
 
 ## Browser
 
@@ -98,7 +98,7 @@ The port is open to this computer only, and it does not ask for a key. The shell
 |---|---|
 | `--serve PORT` | show the screen as a page at `http://localhost:PORT` |
 | `--app FILE` | install an APK for this run; can be given more than once. An archive (`.xapk` and so on) is installed for good |
-| `--net`, `--offline` | enable the network for the session (off by default); force it off, respectively |
+| `--net`, `--no-net`, `--offline` | enable network (default), start with it off, or lock it off for the session, respectively |
 | `--no-stats` | compatibility no-op; upstream [telemetry](privacy.md) is removed permanently |
 | `--share FOLDER` | a folder of the computer that apps see as `/sdcard/Computer` |
 | `--adb [PORT]`, `--no-adb` | opt in to local ADB on port 5555 or another one; disable it |

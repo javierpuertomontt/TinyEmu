@@ -7,14 +7,14 @@ Base verificable: [zhinea/tinydroid v0.11.5](https://github.com/zhinea/tinydroid
 ## Privacidad por defecto
 
 - Se retiraron el remitente de telemetría, el acumulador de estadísticas, la identificación aleatoria persistente, la clasificación de fallos para los reportes y la clave de compilación del servicio de estadísticas. No existe un ajuste que pueda reactivar esa función.
-- La red del dispositivo y ADB comienzan desactivados. El botón de red de la ventana solicita confirmación para habilitar Internet durante esa sesión; al cerrar TinyEmu, no se conserva la autorización.
-- Con `--offline` la red permanece bloqueada durante la sesión, incluso si se especifica `--net`. Sin red, tampoco se inicia el navegador integrado ni se solicita abrir enlaces externos.
+- La red del dispositivo comienza activada y ADB permanece desactivado. El botón de red permite apagar Internet durante la sesión y solicita confirmación antes de volver a activarlo. Cada nuevo inicio vuelve a tener red.
+- Con `--no-net` se inicia sin red (se puede reactivar desde el botón). Con `--offline` la red permanece bloqueada durante la sesión, incluso si se especifica `--net`. Sin red, tampoco se inicia el navegador integrado ni se solicita abrir enlaces externos.
 - ADB se habilita únicamente con `--adb`. Escucha en localhost, no en toda la red; no es un puerto autenticado y debe reservarse para desarrollo.
 - Se eliminaron opciones que relajaban el aislamiento del navegador y deshabilitaban determinadas protecciones contra phishing y filtración de contraseñas. Se conservan los perfiles independientes y la desactivación del guardado de contraseñas.
 - Las carpetas del computador solo se comparten al pedirlo con `--share`; arrastrar archivos a la ventana y pegar texto siguen siendo acciones explícitas.
 - Los diagnósticos necesarios para ejecutar aplicaciones (RAM, FPS, registros locales, etc.) se mantienen; no se envían mediante telemetría de TinyEmu.
 
-**Importante:** TinyEmu no es un sandbox para malware. No proporciona el aislamiento de un Android completo en una máquina virtual. No ejecutes APK desconocidas, no lo ejecutes como administrador, ni desactives el antivirus. Las APK y el navegador, cuando se habilitan, pueden contactar sus propios servidores. La ausencia del emisor de telemetría no equivale a una certificación de seguridad.
+**Importante:** TinyEmu no es un sandbox para malware. No proporciona el aislamiento de un Android completo en una máquina virtual. No ejecutes APK desconocidas, no lo ejecutes como administrador, ni desactives el antivirus. Las APK y el navegador pueden contactar sus propios servidores y servicios de la red local mientras Internet está habilitado. La ausencia del emisor de telemetría no equivale a una certificación de seguridad.
 
 Consulta [privacidad](docs/privacy.md), [seguridad](SECURITY.md) y [guía original adaptada](docs/usage.md).
 
@@ -24,12 +24,12 @@ En [Actions](https://github.com/javierpuertomontt/TinyEmu/actions), busca la eje
 
 Abre `TinyEmu-v0.11.5.exe` y arrastra una APK que conozcas.
 
-- Doble clic: sin red ni ADB.
+- Doble clic: con Internet, sin ADB.
 - Botón de red, debajo de la pantalla: activar o desactivar Internet durante la sesión. Las apps con WebView necesitan que esté activado.
 - Opcional desde PowerShell en la carpeta extraída:
 
 ```powershell
-.\TinyEmu-v0.11.5.exe --net
+.\TinyEmu-v0.11.5.exe --no-net
 .\TinyEmu-v0.11.5.exe --offline
 .\TinyEmu-v0.11.5.exe --adb
 ```

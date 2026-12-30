@@ -186,13 +186,14 @@ fn leave(m: &mut Machine) {
 /// How much went to the disk
 fn wrote() -> String { format!("written to the disk: {:.1} MB; only in RAM: {:.1} MB", os::written() as f64 / 1048576., disk::ram() as f64 / 1048576.) }
 #[cfg(windows)]
-const FIRST: &str = "  (nothing)        a window with the home screen; network and ADB off by default\n  --check [FILE]   try out whether everything works on this computer; what comes out is a text\n";
+const FIRST: &str = "  (nothing)        a window with the home screen; network on, ADB off by default\n  --check [FILE]   try out whether everything works on this computer; what comes out is a text\n";
 #[cfg(not(windows))]
 const FIRST: &str = "";
 const HELP: &str = "  --serve PORT     show the screen at http://localhost:PORT
   --app FILE       install an APK for this run (repeatable); APKs in storage/data/app stay.
                    An archive (.xapk .apks .apkm .zip) is installed for good, a folder with base.apk and its parts is used where it is
-  --net            explicitly allow apps to use this computer's network (default: off)
+  --net            allow apps to use this computer's network (default: on)
+  --no-net         start with app network off (can be enabled in the Windows toolbar)
   --proxy URL      reach it through an HTTP proxy
   --no-stats       accepted for compatibility; telemetry is permanently removed
   --offline        force app network and embedded browser off (locked for this run)
@@ -226,7 +227,7 @@ fn main() {
     if std::env::var("TINYDROID_HEAP").is_ok() { prof::begin(); }
     #[cfg(feature = "trace")]
     if std::env::var_os("TINYDROID_USED").is_some() { tinydroid_core::dex::used::ON.store(true, std::sync::atomic::Ordering::Relaxed); }
-    let mut o = Opt { offline: false, link: None, speaks: None, console: false, #[cfg(windows)] window: true, #[cfg(windows)] from: 0, #[cfg(windows)] died: None, #[cfg(windows)] rose: None, nopack: false, program: false, adb: None, afds: None, serve: None, fds: None, proxy: None, apk: String::new(), apps: vec![], open: None, age: 0., share: String::new(), script: "wait 3000; shot /tmp/shot.png; mem".into(), cfg: Config::default(), trace: 0, sys: String::new(), data: String::new(), dex: String::new(), quiet: 4, stats: false };
+    let mut o = Opt { offline: false, link: None, speaks: None, console: false, #[cfg(windows)] window: true, #[cfg(windows)] from: 0, #[cfg(windows)] died: None, #[cfg(windows)] rose: None, nopack: false, program: false, adb: None, afds: None, serve: None, fds: None, proxy: None, apk: String::new(), apps: vec![], open: None, age: 0., share: String::new(), script: "wait 3000; shot /tmp/shot.png; mem".into(), cfg: Config { net: true, ..Config::default() }, trace: 0, sys: String::new(), data: String::new(), dex: String::new(), quiet: 4, stats: false };
     let a: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     let mut raw: Vec<String> = vec![];
@@ -281,6 +282,7 @@ fn main() {
             "--link" => { o.link = Some(a[i - 1..].join(" ")); break; }
             "--age" => o.age = v.parse().unwrap(),
             "--net" => { o.cfg.net = true; i -= 1; }
+            "--no-net" => { o.cfg.net = false; i -= 1; }
             // (what an app under development or a test asks for; what the device says about itself is not to be chosen)
             "--prop" => { let (k, x) = v.split_once('=').unwrap_or((&v, "")); if !k.starts_with("debug.") && !k.starts_with("log.") { eprintln!("--prop sets debug.* and log.*, and nothing else"); std::process::exit(2); } o.cfg.props.push((k.into(), x.into())); }
             "--serve" => o.serve = Some(v.parse().unwrap()),
@@ -394,7 +396,7 @@ fn run(mut o: Opt, raw: Vec<String>) -> Result<(), String> {
         // (only a program for tests knows this option; one of a package ends when it reads it, and finds the file by itself)
         if cfg!(feature = "trace") { v.extend(["--dex".into(), o.dex.clone()]); }
         if let Some(p) = &o.proxy { v.extend(["--proxy".into(), p.clone()]); }
-        if o.cfg.net { v.push("--net".into()); }
+        v.push(if o.offline { "--offline" } else if o.cfg.net { "--net" } else { "--no-net" }.into());
         v
     });
     if o.program {
@@ -926,7 +928,7 @@ fn window(o: Opt, mut m: Machine, guest: String, t0: std::time::Instant, sound: 
     let mut talk = if o.console { console::Talk::new(&mut m, o.from) } else { None };
     // what this process was started with, without what was for it alone
     let session_net = std::cell::Cell::new(o.cfg.net);
-    let same = || { let (mut v, mut a) = (vec![], std::env::args().skip(1)); while let Some(x) = a.next() { if ["--open", "--age", "--from", "--adb-fds", "--died", "--rose"].contains(&x.as_str()) { a.next(); } else if x == "--link" { break; } else if x != "--net" { v.push(x); } } if session_net.get() { v.push("--net".into()); } v };
+    let same = || { let (mut v, mut a) = (vec![], std::env::args().skip(1)); while let Some(x) = a.next() { if ["--open", "--age", "--from", "--adb-fds", "--died", "--rose"].contains(&x.as_str()) { a.next(); } else if x == "--link" { break; } else if !["--net", "--no-net"].contains(&x.as_str()) { v.push(x); } } v.push(if session_net.get() { "--net" } else { "--no-net" }.into()); v };
     {
         let old = ["--age".to_string(), t0.elapsed().as_secs_f64().max(1.).to_string()];
         let app = [&["--open".to_string(), guest.clone()], &old[..], &same()].concat();

@@ -28,7 +28,11 @@ class PrivacyPolicy(unittest.TestCase):
 
     def test_safe_network_defaults(self):
         main = read("host/src/main.rs")
-        self.assertIn("net: false", read("core/src/machine.rs"))
+        self.assertIn("net: false", read("core/src/machine.rs"))  # embedded engine remains fail-closed
+        self.assertIn("cfg: Config { net: true, ..Config::default() }", main)  # desktop CLI defaults to on
+        self.assertIn('"--no-net" => { o.cfg.net = false; i -= 1; }', main)
+        self.assertIn('if session_net.get() { "--net" } else { "--no-net" }', main)
+        self.assertIn('if o.offline { "--offline" } else if o.cfg.net { "--net" } else { "--no-net" }', main)
         self.assertIn("if o.offline { o.cfg.net = false; }", main)
         self.assertNotIn("o.cfg.net = !off", main)
         self.assertNotIn('o.adb = Some(5555); } }', main)
