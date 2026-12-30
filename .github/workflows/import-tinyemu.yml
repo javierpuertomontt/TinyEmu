@@ -1,0 +1,52 @@
+name: Import TinyEmu source (one time)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/import-tinyemu.yml'
+      - '.tinyemu/import.patch'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: tinyemu-initial-import
+  cancel-in-progress: false
+jobs:
+  import:
+    if: github.repository == 'javierpuertomontt/TinyEmu'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: Import exact upstream source and verified privacy patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '62492dd394cebd9b86d2e6f568d4ed2fe0a619c0f92ab26ed694351fcec09452  .tinyemu/import.patch\n' | sha256sum --check -
+          S="$RUNNER_TEMP/tinyemu-upstream"
+          D="$RUNNER_TEMP/tinyemu-result"
+          git clone --depth 1 --branch v0.11.5 https://github.com/zhinea/tinydroid.git "$S"
+          test "$(git -C "$S" rev-parse HEAD)" = eb23f982ce6aef157e8b3925f749aabb4f24c031
+          git -C "$S" apply --index --binary "$GITHUB_WORKSPACE/.tinyemu/import.patch"
+          EXPECTED=$(git -C "$S" write-tree)
+          test "$EXPECTED" = a7b2bb6055cd981fa1cc130bb2f02bfd9e865691
+          mkdir -p "$D"
+          git -C "$S" archive "$EXPECTED" | tar -x -C "$D"
+          # Workflows are installed by the authorized repository connection after import.
+          rsync -a --delete --exclude='/.git' --exclude='/.tinyemu' --exclude='/.github/workflows' "$D/" "$GITHUB_WORKSPACE/"
+          git add -A
+          ACTUAL=$(git write-tree)
+          export S EXPECTED ACTUAL
+          python3 - <<'PY'
+          import os, subprocess
+          def entries(repo, tree):
+              raw = subprocess.check_output(["git","-C",repo,"ls-tree","-r","-z",tree])
+              return {x.split(b"\t",1)[1]:x.split(b"\t",1)[0] for x in raw.split(b"\0") if x and not x.split(b"\t",1)[1].startswith((b".github/workflows/",b".tinyemu/"))}
+          assert entries(os.environ["S"],os.environ["EXPECTED"]) == entries(".",os.environ["ACTUAL"]), "Source tree verification failed"
+          print("Exact source tree verified.")
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Import verified TinyEmu source (Tinydroid 0.11.5, telemetry removed)"
+          git push origin HEAD:main
